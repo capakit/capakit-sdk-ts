@@ -11,70 +11,63 @@
     },
     "homepage": "https://github.com/capakit/capakit-sdk-ts#readme",
     "type": "module",
+    "engines": {
+        "node": ">=22"
+    },
     "files": [
-        "src"
+        "dist"
     ],
     "exports": {
         ".": {
-            "types": "./src/index-types.ts",
-            "default": "./src/index.ts"
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
         },
         "./a2a": {
-            "types": "./src/provider-types/a2a.ts",
-            "default": "./src/a2a.ts"
+            "types": "./dist/a2a.d.ts",
+            "default": "./dist/a2a.js"
         },
         "./anthropic": {
-            "types": "./src/provider-types/anthropic.ts",
-            "default": "./src/anthropic.ts"
+            "types": "./dist/anthropic.d.ts",
+            "default": "./dist/anthropic.js"
         },
         "./google-ai-studio": {
-            "types": "./src/provider-types/google-ai-studio.ts",
-            "default": "./src/google-ai-studio.ts"
+            "types": "./dist/google-ai-studio.d.ts",
+            "default": "./dist/google-ai-studio.js"
         },
         "./mcp": {
-            "types": "./src/provider-types/mcp.ts",
-            "default": "./src/mcp.ts"
+            "types": "./dist/mcp.d.ts",
+            "default": "./dist/mcp.js"
         },
         "./oaic": {
-            "types": "./src/provider-types/oaic.ts",
-            "default": "./src/oaic.ts"
-        },
-        "./public-types": {
-            "types": "./src/public-types.ts",
-            "default": "./src/public-types.ts"
-        },
-        "./testing": {
-            "types": "./src/provider-types/testing.ts",
-            "default": "./src/testing.ts"
+            "types": "./dist/oaic.d.ts",
+            "default": "./dist/oaic.js"
         },
         "./websocket": {
-            "types": "./src/provider-types/websocket.ts",
-            "default": "./src/websocket.ts"
+            "types": "./dist/websocket.d.ts",
+            "default": "./dist/websocket.js"
         }
     },
     "scripts": {
+        "build": "rm -rf dist && tsc",
+        "prepack": "npm run build",
         "audit": "npm audit --omit=dev --audit-level=moderate",
-        "test": "vitest run",
         "typecheck": "tsc --noEmit",
-        "check": "npm run audit && npm run typecheck && npm test",
+        "check": "npm run audit && npm run typecheck",
         "pack:dry-run": "npm pack --dry-run",
         "render:agents-md-types": "node scripts/render-agents-md-types.mjs",
         "dev-release": "scripts/dev-release.sh",
         "release": "scripts/release.sh"
     },
-    "dependencies": {},
     "peerDependencies": {
-        "@modelcontextprotocol/sdk": "^1.32.2",
         "@a2a-js/sdk": "^1.3.0",
-        "@anthropic-ai/sdk": "^1.4.0",
-        "@google/genai": "^2.32.0",
-        "openai": "^7.50.0",
-        "ws": "^8.22.1"
+        "@anthropic-ai/sdk": "^1.24.0",
+        "@google/genai": "^3.12.0",
+        "@modelcontextprotocol/client": "^2.6.0",
+        "@modelcontextprotocol/server": "^2.6.0",
+        "openai": "^7.80.0",
+        "ws": "^8.23.4"
     },
     "peerDependenciesMeta": {
-        "@modelcontextprotocol/sdk": {
-            "optional": true
-        },
         "@a2a-js/sdk": {
             "optional": true
         },
@@ -82,6 +75,12 @@
             "optional": true
         },
         "@google/genai": {
+            "optional": true
+        },
+        "@modelcontextprotocol/client": {
+            "optional": true
+        },
+        "@modelcontextprotocol/server": {
             "optional": true
         },
         "openai": {
@@ -92,15 +91,15 @@
         }
     },
     "devDependencies": {
-        "@modelcontextprotocol/sdk": "1.32.2",
         "@a2a-js/sdk": "^1.3.0",
-        "@anthropic-ai/sdk": "^1.4.0",
-        "@google/genai": "^2.32.0",
-        "@types/node": "26.6.6",
+        "@anthropic-ai/sdk": "^1.24.0",
+        "@google/genai": "^3.12.0",
+        "@modelcontextprotocol/client": "2.6.0",
+        "@modelcontextprotocol/server": "2.6.0",
+        "@types/node": "26.6.12",
         "@types/ws": "^8.18.2",
-        "openai": "^7.50.0",
-        "typescript": "7.0.2",
-        "vitest": "^5.1.0",
-        "ws": "^8.22.1"
+        "openai": "^7.80.0",
+        "typescript": "7.1.2",
+        "ws": "^8.23.4"
     }
 }

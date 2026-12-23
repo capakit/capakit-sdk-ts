@@ -23,62 +23,48 @@ import type {
     TaskStore,
 } from "@a2a-js/sdk/server";
 
-import { registerSdkCloseableClient } from "./client-lifecycle.ts";
 import type {
-    ClientOptions,
+    CallerName,
+    EndpointHandler,
     EndpointPath,
-    HostedBind,
-    WorkloadHttpHandler,
     WorkloadSdk,
-    WorkloadSdkMount,
-    WorkloadKey,
-} from "./public-types.ts";
-import { endpointPath as normalizeEndpointPath } from "./ids.ts";
-import { createHostedFetch } from "./transport.ts";
+} from "./index.js";
+import { CALLER_ORIGIN } from "./internal/runtime.js";
 
 const AGENT_CARD_SUFFIX = `/${AGENT_CARD_PATH}`;
 
-export type A2aAgentCard = AgentCard;
-export type A2aAgentExecutor = AgentExecutor;
-export type A2aTaskStore = TaskStore;
-export type A2aClient = Client;
-
 export type A2aMountOptions = {
-    endpoint: string | EndpointPath;
-    agentCard: A2aAgentCard;
-    executor: A2aAgentExecutor;
-    taskStore?: A2aTaskStore;
+    endpoint: EndpointPath;
+    agentCard: AgentCard;
+    executor: AgentExecutor;
+    taskStore?: TaskStore;
 };
 
 export async function createA2aClient(
     sdk: WorkloadSdk,
-    workloadKey: WorkloadKey,
-    endpointPath: EndpointPath,
-    options: ClientOptions = {},
-): Promise<A2aClient> {
-    const endpoint = sdk.workloads.endpoint(workloadKey, endpointPath, options);
-    const client = await createHostedA2aClient(endpoint.bind, endpoint.endpoint);
-    registerSdkCloseableClient(sdk, client);
-    return client;
+    caller: CallerName,
+): Promise<Client> {
+    const fetchImpl = sdk.caller(caller).fetch;
+    const card = await new DefaultAgentCardResolver({ fetchImpl }).resolve(CALLER_ORIGIN, AGENT_CARD_SUFFIX);
+    const factory = new ClientFactory(
+        ClientFactoryOptions.createFrom(ClientFactoryOptions.default, {
+            transports: [new JsonRpcTransportFactory({ fetchImpl })],
+        }),
+    );
+    return await factory.createFromAgentCard({
+        ...card,
+        supportedInterfaces: card.supportedInterfaces.map((agentInterface) => ({
+            ...agentInterface,
+            url: CALLER_ORIGIN,
+        })),
+    });
 }
 
 export function mountA2a(sdk: WorkloadSdk, options: A2aMountOptions): void {
-    sdk.mount(createA2aMount(options));
+    sdk.mount({ endpoint: options.endpoint, handler: a2aHandler(options) });
 }
 
-function createA2aMount(options: A2aMountOptions): WorkloadSdkMount {
-    return {
-        protocol: "a2a",
-        endpoint: normalizeEndpoint(options.endpoint),
-        handler: createA2aHandler(options),
-    };
-}
-
-export function createA2aHandler(options: {
-    agentCard: AgentCard;
-    executor: AgentExecutor;
-    taskStore?: TaskStore;
-}): WorkloadHttpHandler {
+function a2aHandler(options: A2aMountOptions): EndpointHandler {
     const requestHandler = new DefaultRequestHandler(
         options.agentCard,
         options.taskStore ?? new InMemoryTaskStore(),
@@ -89,20 +75,23 @@ export function createA2aHandler(options: {
     return async (request) => {
         if (
             request.method === "GET" &&
-            new URL(request.url).pathname.endsWith(AGENT_CARD_SUFFIX)
+            new URL(request.url).pathname === AGENT_CARD_SUFFIX
         ) {
-            return jsonResponse(await requestHandler.getAgentCard());
+            return Response.json(await requestHandler.getAgentCard());
         }
 
         if (request.method !== "POST") {
-            return jsonResponse({ error: "not found" }, 404);
+            return new Response(null, { status: 405, headers: { allow: "GET, POST" } });
         }
 
         let payload: unknown;
         try {
             payload = await request.json();
         } catch {
-            return jsonResponse(jsonRpcParseError(), 400);
+            return Response.json(
+                { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } },
+                { status: 400 },
+            );
         }
 
         const context = defaultServerCallContextBuilder({
@@ -115,70 +104,31 @@ export function createA2aHandler(options: {
         });
         const result = await jsonRpc.handle(payload as Record<string, unknown>, context);
         if (isAsyncIterable(result)) {
-            return jsonLinesResponse(result);
+            return eventStreamResponse(result);
         }
-        return jsonResponse(result);
+        return Response.json(result);
     };
 }
 
-export async function createHostedA2aClient(
-    bind: HostedBind,
-    endpoint: EndpointPath,
-): Promise<A2aClient> {
-    const fetchImpl = createHostedFetch(bind);
-    const factory = new ClientFactory(
-        ClientFactoryOptions.createFrom(ClientFactoryOptions.default, {
-            transports: [new JsonRpcTransportFactory({ fetchImpl })],
-            cardResolver: new DefaultAgentCardResolver({ fetchImpl }),
-        }),
-    );
-    return await factory.createFromUrl(`http://capakit.local${endpoint}`, AGENT_CARD_SUFFIX);
-}
-
-function jsonResponse(body: unknown, status = 200): Response {
-    return new Response(JSON.stringify(body), {
-        status,
-        headers: {
-            "content-type": "application/json; charset=utf-8",
-        },
-    });
-}
-
-function jsonLinesResponse(src: AsyncIterable<unknown>): Response {
+function eventStreamResponse(events: AsyncIterable<unknown>): Response {
     const encoder = new TextEncoder();
+    const iterator = events[Symbol.asyncIterator]();
     return new Response(
         new ReadableStream<Uint8Array>({
-            async start(controller) {
-                try {
-                    for await (const item of src) {
-                        controller.enqueue(
-                            encoder.encode(`${JSON.stringify(item)}\n`),
-                        );
-                    }
+            async pull(controller) {
+                const next = await iterator.next();
+                if (next.done) {
                     controller.close();
-                } catch (error) {
-                    controller.error(error);
+                    return;
                 }
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify(next.value)}\n\n`));
+            },
+            async cancel() {
+                await iterator.return?.();
             },
         }),
-        {
-            status: 200,
-            headers: {
-                "content-type": "application/jsonl; charset=utf-8",
-            },
-        },
+        { headers: { "content-type": "text/event-stream" } },
     );
-}
-
-function jsonRpcParseError() {
-    return {
-        jsonrpc: "2.0" as const,
-        id: null,
-        error: {
-            code: -32700,
-            message: "Parse error",
-        },
-    };
 }
 
 function isAsyncIterable<T>(value: unknown): value is AsyncIterable<T> {
@@ -189,6 +139,3 @@ function isAsyncIterable<T>(value: unknown): value is AsyncIterable<T> {
     );
 }
 
-function normalizeEndpoint(value: string | EndpointPath): EndpointPath {
-    return typeof value === "string" ? normalizeEndpointPath(value) : value;
-}
