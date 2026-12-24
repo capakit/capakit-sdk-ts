@@ -1,7 +1,5 @@
 import type { Caller, CallerName, HostedBind } from "../index.js";
-import { createHostedFetch } from "./http.js";
-
-export const CALLER_ORIGIN = "http://capakit.local";
+import { CAPAKIT_ORIGIN, createHostedFetch } from "./http.js";
 
 const RUNTIME_ENV = {
     bridge: "CAPAKIT_SDK_BRIDGE",
@@ -42,7 +40,7 @@ export function createCaller(
         name,
         bind,
         fetch: (input, init) =>
-            hostedFetch(input instanceof Request ? input : new URL(input, CALLER_ORIGIN), init),
+            hostedFetch(input instanceof Request ? input : new URL(input, CAPAKIT_ORIGIN), init),
     };
 }
 

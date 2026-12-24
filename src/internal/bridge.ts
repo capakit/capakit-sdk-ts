@@ -1,5 +1,5 @@
 import type { HostedBind, SecretKey, WorkloadSecrets } from "../index.js";
-import { createHostedFetch } from "./http.js";
+import { CAPAKIT_ORIGIN, createHostedFetch } from "./http.js";
 
 const BRIDGE_CONTENT_TYPE = "application/x-capakit-workload-bridge-jsonl";
 
@@ -13,7 +13,7 @@ export class WorkloadBridgeClient {
 
     async call<Result>(op: string, params: unknown): Promise<Result> {
         const id = String(this.nextId++);
-        const response = await this.hostedFetch("http://capakit.local/rpc", {
+        const response = await this.hostedFetch(`${CAPAKIT_ORIGIN}/rpc`, {
             method: "POST",
             headers: { "content-type": BRIDGE_CONTENT_TYPE },
             body: `${JSON.stringify({ id, op, params })}\n`,

@@ -29,7 +29,7 @@ import type {
     EndpointPath,
     WorkloadSdk,
 } from "./index.js";
-import { CALLER_ORIGIN } from "./internal/runtime.js";
+import { CAPAKIT_ORIGIN } from "./internal/http.js";
 
 const AGENT_CARD_SUFFIX = `/${AGENT_CARD_PATH}`;
 
@@ -45,7 +45,7 @@ export async function createA2aClient(
     caller: CallerName,
 ): Promise<Client> {
     const fetchImpl = sdk.caller(caller).fetch;
-    const card = await new DefaultAgentCardResolver({ fetchImpl }).resolve(CALLER_ORIGIN, AGENT_CARD_SUFFIX);
+    const card = await new DefaultAgentCardResolver({ fetchImpl }).resolve(CAPAKIT_ORIGIN, AGENT_CARD_SUFFIX);
     const factory = new ClientFactory(
         ClientFactoryOptions.createFrom(ClientFactoryOptions.default, {
             transports: [new JsonRpcTransportFactory({ fetchImpl })],
@@ -55,7 +55,7 @@ export async function createA2aClient(
         ...card,
         supportedInterfaces: card.supportedInterfaces.map((agentInterface) => ({
             ...agentInterface,
-            url: CALLER_ORIGIN,
+            url: CAPAKIT_ORIGIN,
         })),
     });
 }

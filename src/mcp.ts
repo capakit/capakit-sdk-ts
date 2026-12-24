@@ -2,7 +2,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import type { McpServerFactory } from "@modelcontextprotocol/server";
 
-import { CALLER_ORIGIN } from "./internal/runtime.js";
+import { CAPAKIT_ORIGIN } from "./internal/http.js";
 import type { CallerName, EndpointPath, WorkloadSdk } from "./index.js";
 
 export type MountMcpOptions = {
@@ -23,7 +23,7 @@ export async function createMcpClient(
         { name: "@capakit/sdk", version: "1" },
         { versionNegotiation: { mode: "auto" } },
     );
-    const transport = new StreamableHTTPClientTransport(new URL(CALLER_ORIGIN), {
+    const transport = new StreamableHTTPClientTransport(new URL(CAPAKIT_ORIGIN), {
         fetch: sdk.caller(caller).fetch,
     });
     await client.connect(transport, { timeout: options.timeoutMs });

@@ -1,5 +1,3 @@
-import type { Server as HttpServer } from "node:http";
-
 import type {
     Caller,
     CallerName,
@@ -9,7 +7,8 @@ import type {
     WorkloadSdkOptions,
 } from "../index.js";
 import { BridgeSecrets, WorkloadBridgeClient } from "./bridge.js";
-import { closeServer, createHostedServer, listen, removeSocket } from "./http.js";
+import { CAPAKIT_ORIGIN, removeSocket, serveHosted } from "./http.js";
+import type { HostedServer } from "./http.js";
 import { installHostConsoleLogging } from "./logging.js";
 import { createCaller, readRuntimeContract } from "./runtime.js";
 import type { RuntimeContract } from "./runtime.js";
@@ -24,7 +23,7 @@ export class HostedWorkloadSdk implements WorkloadSdk {
     private readonly bridge: WorkloadBridgeClient;
     private readonly onShutdown?: () => void | Promise<void>;
     private readonly mounts = new Map<EndpointPath, WorkloadSdkMount>();
-    private server: HttpServer | null = null;
+    private server: HostedServer | null = null;
     private started: Promise<void> | null = null;
     private stopping: Promise<void> | null = null;
     private hostMonitor?: ReturnType<typeof setInterval>;
@@ -77,8 +76,7 @@ export class HostedWorkloadSdk implements WorkloadSdk {
     }
 
     private async startOnce(): Promise<void> {
-        this.server = createHostedServer((request) => this.handleRequest(request));
-        await listen(this.server, this.env.ingress);
+        this.server = await serveHosted(this.env.ingress, (request) => this.handleRequest(request));
         await this.bridge.call("workload_ready", null);
         process.once("SIGINT", this.onSignal);
         process.once("SIGTERM", this.onSignal);
@@ -107,9 +105,7 @@ export class HostedWorkloadSdk implements WorkloadSdk {
         const server = this.server;
         this.server = null;
         try {
-            if (server?.listening) {
-                await closeServer(server);
-            }
+            await server?.close();
         } finally {
             if (this.env.ingress.kind === "uds") {
                 await removeSocket(this.env.ingress.path);
@@ -128,7 +124,10 @@ export class HostedWorkloadSdk implements WorkloadSdk {
     }
 
     private async handleRequest(request: Request): Promise<Response> {
-        const url = new URL(request.url);
+        const received = new URL(request.url);
+        const url = new URL(CAPAKIT_ORIGIN);
+        url.pathname = received.pathname;
+        url.search = received.search;
         const routed = Array.from(this.mounts.values())
             .flatMap((mount) => {
                 const suffix = suffixUnder(url.pathname, mount.endpoint);
