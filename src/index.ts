@@ -1,5 +1,3 @@
-import { WorkloadBridgeClient } from "./internal/bridge.js";
-import { readRuntimeContract } from "./internal/runtime.js";
 import { HostedWorkloadSdk } from "./internal/workload-sdk.js";
 
 declare const CAPAKIT_BRAND: unique symbol;
@@ -50,10 +48,6 @@ export type WorkloadSdk = {
 
 export function createWorkloadSdk(options: WorkloadSdkOptions = {}): WorkloadSdk {
     return new HostedWorkloadSdk(options);
-}
-
-export async function reportWorkloadReady(): Promise<void> {
-    await new WorkloadBridgeClient(readRuntimeContract().bridge).call("workload_ready", null);
 }
 
 export function endpointPath(value: string): EndpointPath {

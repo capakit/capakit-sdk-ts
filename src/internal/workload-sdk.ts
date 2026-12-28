@@ -77,7 +77,6 @@ export class HostedWorkloadSdk implements WorkloadSdk {
 
     private async startOnce(): Promise<void> {
         this.server = await serveHosted(this.env.ingress, (request) => this.handleRequest(request));
-        await this.bridge.call("workload_ready", null);
         process.once("SIGINT", this.onSignal);
         process.once("SIGTERM", this.onSignal);
         this.hostMonitor = monitorHost(this.env.hostPid, () => {
