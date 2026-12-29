@@ -70,6 +70,8 @@ export class HostedWorkloadSdk implements WorkloadSdk {
 
     stop(): Promise<void> {
         this.stopping ??= this.stopOnce().finally(() => {
+            process.off("SIGINT", this.onSignal);
+            process.off("SIGTERM", this.onSignal);
             this.stopping = null;
         });
         return this.stopping;
@@ -77,8 +79,8 @@ export class HostedWorkloadSdk implements WorkloadSdk {
 
     private async startOnce(): Promise<void> {
         this.server = await serveHosted(this.env.ingress, (request) => this.handleRequest(request));
-        process.once("SIGINT", this.onSignal);
-        process.once("SIGTERM", this.onSignal);
+        process.on("SIGINT", this.onSignal);
+        process.on("SIGTERM", this.onSignal);
         this.hostMonitor = monitorHost(this.env.hostPid, () => {
             console.error("[@capakit/sdk] CapaKit's host process exited; stopping");
             setTimeout(() => process.exit(0), ORPHAN_EXIT_TIMEOUT_MS).unref();
@@ -89,8 +91,6 @@ export class HostedWorkloadSdk implements WorkloadSdk {
     private async stopOnce(): Promise<void> {
         await this.started?.catch(() => undefined);
         this.started = null;
-        process.off("SIGINT", this.onSignal);
-        process.off("SIGTERM", this.onSignal);
         clearInterval(this.hostMonitor);
         this.hostMonitor = undefined;
         try {
